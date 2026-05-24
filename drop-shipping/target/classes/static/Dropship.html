@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Drop Shipping System</title>
+
+<style>
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #eef1f5;
+}
+
+.header {
+    background: #1e88e5;
+    padding: 18px;
+    color: white;
+    font-size: 26px;
+    text-align: center;
+}
+
+.tabs {
+    display: flex;
+    background: #1976d2;
+}
+.tab {
+    padding: 14px 25px;
+    color: white;
+    cursor: pointer;
+    border-right: 1px solid #0d47a1;
+}
+.tab:hover {
+    background: #0d47a1;
+}
+.active-tab {
+    background: #0d47a1;
+}
+
+.section {
+    display: none;
+    padding: 20px;
+}
+.section.active {
+    display: block;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+}
+
+input, select {
+    width: 100%;
+    padding: 8px;
+    margin-top: 6px;
+    margin-bottom: 15px;
+}
+button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    background: #1e88e5;
+    cursor: pointer;
+}
+button:hover {
+    background: #1565c0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+}
+table, th, td {
+    border: 1px solid #c5c5c5;
+    padding: 10px;
+}
+th {
+    background: #f0f0f0;
+}
+
+pre {
+    background: #f7f7f7;
+    padding: 10px;
+    border-radius: 6px;
+}
+</style>
+
+</head>
+<body>
+
+<div class="header">Drop Shipping Management System</div>
+
+<div class="tabs">
+    <div class="tab active-tab" onclick="showTab('customerTab', this)">Customer</div>
+    <div class="tab" onclick="showTab('operatorTab', this)">Operator</div>
+</div>
+
+<div id="customerTab" class="section active">
+
+    <div class="card">
+        <h2>Available Products</h2>
+        <button onclick="loadProducts()">Load Products</button>
+        <table id="prodTable"></table>
+    </div>
+
+    <div class="card">
+        <h2>Place Order</h2>
+
+        <label>Customer ID</label>
+        <input id="custId" value="CUST01">
+
+        <label>Product ID</label>
+        <input id="prodId">
+
+        <label>Quantity</label>
+        <input id="qty" type="number" value="1">
+
+        <button onclick="placeOrder()">Submit Order</button>
+        <pre id="orderOut"></pre>
+    </div>
+
+    <div class="card">
+        <h2>My Orders</h2>
+
+        <label>Customer ID</label>
+        <input id="custOrdersId" value="cust-1">
+
+        <button onclick="loadCustomerOrders()">Get Orders</button>
+        <table id="custOrdersTable"></table>
+    </div>
+
+    <div class="card">
+        <h2>Cancel Order</h2>
+
+        <label>Order ID</label>
+        <input id="cancelOrderId">
+
+        <label>Customer ID</label>
+        <input id="cancelCustId" value="CUST01">
+
+        <button onclick="cancelOrder()">Cancel</button>
+        <pre id="cancelOut"></pre>
+    </div>
+
+</div>
+
+<div id="operatorTab" class="section">
+
+    <div class="card">
+        <h2>All Orders</h2>
+        <button onclick="loadOrders()">Load Orders</button>
+        <table id="ordersTable"></table>
+    </div>
+
+    <div class="card">
+        <h2>Update Order Status</h2>
+
+        <label>Order ID</label>
+        <input id="opOrderId">
+
+        <label>Status</label>
+        <select id="opOrderStatus">
+            <option value="SHIPPED">Shipped</option>
+            <option value="OUT_OF_STOCK">Out of Stock</option>
+        </select>
+
+        <button onclick="updateOrderStatus()">Update Status</button>
+        <pre id="statusOut"></pre>
+    </div>
+
+    <div class="card">
+        <h2>Update Retail Price</h2>
+
+        <label>Product ID</label>
+        <input id="opProdId">
+
+        <label>New Retail Price</label>
+        <input id="opNewPrice" type="number">
+
+        <button onclick="updatePrice()">Update Price</button>
+        <pre id="priceOut"></pre>
+    </div>
+
+    <div class="card">
+        <h2>Customer Value</h2>
+        <button onclick="loadCustomerValue()">Load Value</button>
+        <pre id="valueOut"></pre>
+    </div>
+
+</div>
+
+<script>
+
+const base = window.location.origin;
+const operatorAuth = 'Basic ' + btoa('operator:opPass123');
+
+
+
+let operatorLoggedIn = false;
+
+async function operatorLoginPrompt() {
+    if (operatorLoggedIn) return true;
+
+    let user = prompt("Enter operator username:");
+    let pass = prompt("Enter operator password:");
+
+    if (user === "operator" && pass === "opPass123") {
+        operatorLoggedIn = true;
+        return true;
+    } else {
+        alert("Login failed.");
+        return false;
+    }
+}
+
+function showTab(tabId, tabElement) {
+    if (tabId === "operatorTab") {
+        operatorLoginPrompt().then(ok => {
+            if (!ok) return;
+            activateTab(tabId, tabElement);
+        });
+        return;
+    }
+    activateTab(tabId, tabElement);
+}
+
+function activateTab(tabId, tabElement) {
+    document.querySelectorAll('.section').forEach(sec => sec.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active-tab'));
+    tabElement.classList.add('active-tab');
+}
+
+
+
+async function loadProducts() {
+    let r = await fetch(base + "/api/products");
+    let j = await r.json();
+
+    let html = "<tr><th>ID</th><th>Description</th><th>Price</th><th>Wholesaler ID</th></tr>";
+    j.forEach(p => {
+        html += `<tr><td>${p.id}</td><td>${p.description}</td><td>£${p.price}</td><td>${p.wholesalerId}</td></tr>`;
+    });
+    prodTable.innerHTML = html;
+}
+
+async function placeOrder() {
+    let body = {
+        customerId: custId.value,
+        productId: prodId.value,
+        quantity: parseInt(qty.value)
+    };
+
+    let r = await fetch(base + "/api/orders", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body)
+    });
+
+    orderOut.textContent = await r.text();
+}
+
+async function loadCustomerOrders() {
+    let r = await fetch(base + "/api/orders/customer/" + custOrdersId.value);
+    let j = await r.json();
+
+    let html = "<tr><th>ID</th><th>Product</th><th>Qty</th><th>Status</th></tr>";
+    j.forEach(o => {
+        html += `<tr><td>${o.id}</td><td>${o.productId}</td><td>${o.quantity}</td><td>${o.status}</td></tr>`;
+    });
+    custOrdersTable.innerHTML = html;
+}
+
+async function cancelOrder() {
+    let r = await fetch(base + "/api/orders/" + cancelOrderId.value + "/customer/" + cancelCustId.value, {
+        method: "DELETE"
+    });
+    cancelOut.textContent = await r.text();
+}
+
+
+
+async function loadOrders() {
+    let r = await fetch(base + "/api/operator/orders", {
+        headers: { "Authorization": operatorAuth }
+    });
+    let j = await r.json();
+
+    let html = "<tr><th>ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Status</th></tr>";
+    j.forEach(o => {
+        html += `<tr><td>${o.id}</td><td>${o.customerId}</td><td>${o.productId}</td>
+                 <td>${o.quantity}</td><td>${o.status}</td></tr>`;
+    });
+    ordersTable.innerHTML = html;
+}
+
+async function updateOrderStatus() {
+    let r = await fetch(base + "/api/operator/orders/" + opOrderId.value, {
+        method: "PUT",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": operatorAuth
+        },
+        body: JSON.stringify({status: opOrderStatus.value})
+    });
+    statusOut.textContent = await r.text();
+}
+
+async function updatePrice() {
+    let r = await fetch(base + "/api/operator/products/" + opProdId.value, {
+        method: "PUT",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": operatorAuth
+        },
+        body: JSON.stringify({price: parseFloat(opNewPrice.value)})
+    });
+    priceOut.textContent = await r.text();
+}
+
+async function loadCustomerValue() {
+    let r = await fetch(base + "/api/operator/customers/value", {
+        headers: { "Authorization": operatorAuth }
+    });
+    valueOut.textContent = await r.text();
+}
+
+</script>
+
+</body>
+</html>
